@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budtender Attendance Tracker</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0f1117;--surface:#181a23;--surface2:#1f2230;--surface3:#282b3a;
+  --border:#2e3146;--border-light:#3a3d54;--text:#e8e9f0;--text-dim:#8b8ea3;--text-muted:#5c5f75;
+  --accent:#6c8cff;--accent-dim:#4a65c7;--accent-glow:rgba(108,140,255,0.12);
+  --red:#ff6b7a;--green:#4ade80;
+  --nc-ns:#4ade80;--excused:#6c8cff;--exc-late:#f59e0b;
+  --early-out:#f59e0b;--late-half:#f59e0b;--late-full:#ff6b7a;
+  --first:#c4b5fd;--second:#4ade80;--final:#ff6b7a;--terminated:#ef4444;
+  --radius:10px;
+}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* ═══ LOGIN ═══ */
+#loginView{min-height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.bg-glow{position:fixed;width:500px;height:500px;border-radius:50%;filter:blur(120px);opacity:0.07;pointer-events:none}
+.bg-glow-1{background:var(--accent);top:-200px;left:-100px}
+.bg-glow-2{background:#a78bfa;bottom:-200px;right:-100px}
+
+.login-container{width:100%;max-width:420px;padding:24px;animation:fadeUp 0.6s ease;position:relative;z-index:1}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:40px 36px;box-shadow:0 20px 60px rgba(0,0,0,0.4);position:relative;overflow:hidden}
+.login-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),#a78bfa,#f472b6);border-radius:16px 16px 0 0}
+
+.login-icon{width:56px;height:56px;background:rgba(108,140,255,0.1);border:1px solid rgba(108,140,255,0.2);border-radius:14px;display:flex;align-items:center;justify-content:center;margin:0 auto 24px}
+.login-icon svg{width:28px;height:28px;color:var(--accent)}
+
+.login-title{font-family:'Playfair Display',serif;font-size:1.6rem;font-weight:800;text-align:center;margin-bottom:6px;background:linear-gradient(135deg,var(--accent),#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.login-sub{text-align:center;font-size:0.85rem;color:var(--text-muted);margin-bottom:32px}
+
+.input-group{position:relative;margin-bottom:20px}
+.input-group label{display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px}
+.input-group input{width:100%;padding:12px 44px 12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-family:inherit;font-size:0.9rem;outline:none;transition:border-color 0.2s}
+.input-group input:focus{border-color:var(--accent)}
+.input-group input::placeholder{color:var(--text-muted)}
+.toggle-pw{position:absolute;right:12px;top:36px;background:none;border:none;color:var(--text-muted);cursor:pointer;padding:4px;display:flex;align-items:center}
+.toggle-pw:hover{color:var(--text-dim)}
+
+.login-btn{width:100%;padding:13px;background:var(--accent);border:none;border-radius:var(--radius);color:#fff;font-family:inherit;font-size:0.9rem;font-weight:600;cursor:pointer;transition:all 0.2s;letter-spacing:0.02em}
+.login-btn:hover{background:var(--accent-dim);transform:translateY(-1px);box-shadow:0 4px 16px rgba(108,140,255,0.3)}
+.login-btn:active{transform:translateY(0)}
+.login-btn:disabled{opacity:0.6;cursor:not-allowed;transform:none}
+
+.error-msg{text-align:center;color:var(--red);font-size:0.82rem;margin-top:16px;display:none;animation:shake 0.4s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* ═══ APP ═══ */
+#appView{display:none}
+
+.header{padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--surface);flex-wrap:wrap;gap:10px}
+.header-left{display:flex;align-items:center;gap:14px}
+.header h1{font-size:1.1rem;font-weight:700;letter-spacing:-0.3px}
+.header h1 span{color:var(--accent)}
+.header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.btn{padding:7px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.78rem;font-weight:500;cursor:pointer;transition:all 0.15s;white-space:nowrap}
+.btn:hover{background:var(--surface3);border-color:var(--border-light)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-dim)}
+.btn.danger{color:var(--red);border-color:rgba(255,107,122,0.3)}
+.btn.danger:hover{background:rgba(255,107,122,0.1)}
+.btn-icon{display:inline-flex;align-items:center;gap:5px}
+
+.toolbar{padding:12px 24px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.search-box{padding:8px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.82rem;width:220px;outline:none;transition:border-color 0.15s}
+.search-box:focus{border-color:var(--accent)}
+.search-box::placeholder{color:var(--text-muted)}
+.budtender-count{font-size:0.78rem;color:var(--text-muted);margin-left:auto;font-family:'JetBrains Mono',monospace}
+
+.key-bar{padding:10px 24px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--border);font-size:0.75rem;font-weight:500;flex-wrap:wrap;color:var(--text-dim)}
+.key-label{font-weight:700;color:var(--text-muted);font-size:0.72rem;letter-spacing:0.04em;margin-right:4px}
+.key-item{display:flex;align-items:center;gap:5px}
+.key-swatch{width:14px;height:14px;border-radius:3px;flex-shrink:0}
+
+.table-wrap{height:calc(100vh - 198px);overflow:auto}
+table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:0.8rem}
+thead th{position:sticky;top:0;z-index:20;background:var(--surface);padding:9px 14px;text-align:left;font-weight:600;font-size:0.68rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);border-bottom:2px solid var(--border);white-space:nowrap}
+thead th:nth-child(1),thead th:nth-child(2),thead th:nth-child(3),thead th:nth-child(4){position:sticky;z-index:30;background:var(--surface)}
+thead th:nth-child(1){left:0;min-width:105px}
+thead th:nth-child(2){left:105px;min-width:105px}
+thead th:nth-child(3){left:210px;min-width:85px}
+thead th:nth-child(4){left:295px;min-width:85px;border-right:2px solid var(--accent)}
+
+tbody td{padding:7px 14px;border-bottom:1px solid rgba(46,49,70,0.5);white-space:nowrap}
+tbody td:nth-child(1),tbody td:nth-child(2),tbody td:nth-child(3),tbody td:nth-child(4){position:sticky;z-index:10;background:var(--bg)}
+tbody td:nth-child(1){left:0;min-width:105px;font-weight:600}
+tbody td:nth-child(2){left:105px;min-width:105px}
+tbody td:nth-child(3){left:210px;min-width:85px;font-family:'JetBrains Mono',monospace;text-align:center;font-size:0.78rem}
+tbody td:nth-child(4){left:295px;min-width:85px;font-family:'JetBrains Mono',monospace;text-align:center;font-size:0.78rem;border-right:2px solid var(--accent)}
+
+tbody td.date-cell{text-align:center;cursor:pointer;min-width:68px;border-left:1px solid rgba(46,49,70,0.4);transition:background 0.1s}
+tbody td.date-cell:hover{background:var(--surface2)}
+thead th.date-col{border-left:1px solid rgba(46,49,70,0.4);text-align:center;min-width:68px}
+tbody tr:hover td{background:var(--surface)}
+tbody tr:hover td:nth-child(1),tbody tr:hover td:nth-child(2),tbody tr:hover td:nth-child(3),tbody tr:hover td:nth-child(4){background:var(--surface)}
+
+.badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:0.68rem;font-weight:600;font-family:'JetBrains Mono',monospace;letter-spacing:0.02em}
+.badge.nc-ns{background:var(--nc-ns);color:#000}
+.badge.excused{background:var(--excused);color:#fff}
+.badge.exc-late{background:var(--exc-late);color:#000}
+.badge.early-out{background:var(--early-out);color:#000}
+.badge.late-half{background:var(--late-half);color:#000}
+.badge.late-full{background:var(--late-full);color:#fff}
+.badge.first{background:var(--first);color:#000}
+.badge.second{background:var(--second);color:#000}
+.badge.final{background:var(--final);color:#fff}
+.badge.terminated{background:var(--terminated);color:#fff}
+
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:100;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.active{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px;width:420px;max-width:92vw;box-shadow:0 24px 80px rgba(0,0,0,0.5);animation:fadeUp 0.25s ease both}
+.modal h3{font-size:1rem;font-weight:700;margin-bottom:4px}
+.modal .subtitle{font-size:0.8rem;color:var(--text-muted);margin-bottom:18px}
+.modal-btns{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.modal-btns .btn{font-size:0.72rem;padding:5px 10px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+
+.import-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:32px;width:500px;max-width:92vw;text-align:center;box-shadow:0 24px 80px rgba(0,0,0,0.5);animation:fadeUp 0.25s ease both}
+.drop-zone{border:2px dashed var(--border);border-radius:12px;padding:44px 20px;cursor:pointer;transition:all 0.2s;margin-bottom:14px}
+.drop-zone:hover,.drop-zone.dragover{border-color:var(--accent);background:var(--accent-glow)}
+.drop-zone p{color:var(--text-muted);font-size:0.85rem}
+.drop-zone p strong{color:var(--text)}
+.import-preview{display:none;text-align:left;margin-top:14px;max-height:220px;overflow-y:auto;font-size:0.8rem;background:var(--bg);border-radius:8px;padding:12px}
+.import-preview table{font-size:0.75rem;width:100%}
+.import-preview th{color:var(--text-muted);padding:3px 8px;font-size:0.68rem}
+.import-preview td{padding:3px 8px}
+
+.empty-state{text-align:center;padding:80px 20px;color:var(--text-muted)}
+.empty-state h2{font-size:1.1rem;color:var(--text-dim);margin-bottom:6px;font-weight:600}
+.empty-state p{font-size:0.85rem}
+
+.toast{position:fixed;bottom:20px;right:20px;padding:10px 18px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;font-size:0.8rem;z-index:200;opacity:0;transform:translateY(8px);transition:all 0.25s;pointer-events:none;font-family:'DM Sans',sans-serif}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.error{border-color:rgba(255,107,122,0.4)}
+.toast.success{border-color:rgba(74,222,128,0.4)}
+</style>
+</head>
+<body>
+
+<!-- ═══ LOGIN ═══ -->
+<div id="loginView">
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0110 0v4"/>
+          <circle cx="12" cy="16" r="1"/>
+        </svg>
+      </div>
+      <h1 class="login-title">Attendance Tracker</h1>
+      <p class="login-sub">Enter your password to access the tracker</p>
+      <div class="input-group">
+        <label>Password</label>
+        <input type="password" id="passwordInput" placeholder="Enter password" autocomplete="off">
+        <button class="toggle-pw" onclick="togglePassword()" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
+      <button class="login-btn" id="loginBtn" onclick="handleLogin()">Unlock</button>
+      <div class="error-msg" id="errorMsg">Incorrect password. Please try again.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ APP ═══ -->
+<div id="appView">
+  <div class="header">
+    <div class="header-left">
+      <h1><span>&#9635;</span> Budtender Attendance</h1>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-icon" onclick="openImport()">&#8593; Import</button>
+      <button class="btn btn-icon" onclick="exportCSV()">&#8595; Export</button>
+      <button class="btn danger" onclick="confirmClear()">Clear</button>
+      <button class="btn btn-icon" onclick="handleLock()">&#128274; Lock</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input class="search-box" id="searchBox" type="text" placeholder="Search budtenders..." oninput="renderTable()">
+    <span class="budtender-count" id="budtenderCount"></span>
+  </div>
+
+  <div class="key-bar">
+    <span class="key-label">KEY</span>
+    <div class="key-item"><div class="key-swatch" style="background:var(--nc-ns)"></div> NC/NS</div>
+    <div class="key-item"><div class="key-swatch" style="background:var(--excused)"></div> Excused</div>
+    <div class="key-item"><div class="key-swatch" style="background:var(--exc-late)"></div> Excused Lateness</div>
+    <div class="key-item"><div class="key-swatch" style="background:var(--first)"></div> 1st</div>
+    <div class="key-item"><div class="key-swatch" style="background:var(--second)"></div> 2nd</div>
+    <div class="key-item"><div class="key-swatch" style="background:var(--final)"></div> Final</div>
+    <div class="key-item"><div class="key-swatch" style="background:var(--terminated)"></div> Terminated</div>
+  </div>
+
+  <div class="table-wrap" id="tableWrap">
+    <div class="empty-state" id="emptyState">
+      <h2>No attendance data yet</h2>
+      <p>Click Import to upload a weekly Excel report</p>
+    </div>
+    <table id="mainTable" style="display:none">
+      <thead id="tableHead"></thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="editTitle">Edit Cell</h3>
+    <p class="subtitle" id="editSubtitle"></p>
+    <p style="font-size:0.7rem;color:var(--text-muted);margin-bottom:7px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Occurrences</p>
+    <div class="modal-btns">
+      <button class="btn" style="border-color:var(--nc-ns);color:var(--nc-ns)" onclick="setCell('NC/NS')">NC/NS</button>
+      <button class="btn" style="border-color:var(--excused);color:var(--excused)" onclick="setCell('Excused')">Excused</button>
+      <button class="btn" style="border-color:var(--exc-late);color:var(--exc-late)" onclick="setCell('Exc Late')">Exc Late</button>
+      <button class="btn" style="border-color:var(--early-out);color:var(--early-out)" onclick="setCell('Early Out')">Early Out</button>
+      <button class="btn" style="border-color:var(--late-half);color:var(--late-half)" onclick="setCell('Late 0.5')">Late (.5)</button>
+      <button class="btn" style="border-color:var(--late-full);color:var(--late-full)" onclick="setCell('Late 1.0')">Late (1)</button>
+    </div>
+    <p style="font-size:0.7rem;color:var(--text-muted);margin-bottom:7px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Disciplinary</p>
+    <div class="modal-btns">
+      <button class="btn" style="border-color:var(--first);color:var(--first)" onclick="setCell('1st')">1st</button>
+      <button class="btn" style="border-color:var(--second);color:var(--second)" onclick="setCell('2nd')">2nd</button>
+      <button class="btn" style="border-color:var(--final);color:var(--final)" onclick="setCell('Final')">Final</button>
+      <button class="btn" style="border-color:var(--terminated);color:var(--terminated)" onclick="setCell('Terminated')">Terminated</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="setCell('')">Clear</button>
+      <button class="btn" onclick="closeEdit()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal-overlay" id="importModal">
+  <div class="import-box">
+    <h3 style="margin-bottom:4px;font-weight:700;">Import Weekly Report</h3>
+    <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:16px;">Upload the Excel attendance file from your timeclock system</p>
+    <div class="drop-zone" id="dropZone">
+      <p><strong>Drop .xlsx file here</strong><br>or click to browse</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none">
+    </div>
+    <div class="import-preview" id="importPreview"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button class="btn" onclick="closeImport()">Cancel</button>
+      <button class="btn primary" id="confirmImportBtn" onclick="confirmImport()" style="display:none">Import Data</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════
+// PASSWORD (SHA-256 of "trackerattendance")
+// ═══════════════════════════════════════
+const PASSWORD_HASH = "6ba380db9312e1cd253733b5962d8bc42f5fba552d3f3dd803d65e19de15b078";
+
+async function sha256(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
+function togglePassword() {
+  const i = document.getElementById('passwordInput');
+  i.type = i.type === 'password' ? 'text' : 'password';
+}
+
+document.getElementById('passwordInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleLogin();
+  document.getElementById('errorMsg').style.display = 'none';
+});
+
+async function handleLogin() {
+  const pw = document.getElementById('passwordInput').value;
+  if (!pw) return;
+  const hash = await sha256(pw);
+  if (hash === PASSWORD_HASH) {
+    sessionStorage.setItem('tracker_unlocked', '1');
+    showApp();
+  } else {
+    document.getElementById('errorMsg').style.display = 'block';
+    document.getElementById('passwordInput').value = '';
+    document.getElementById('passwordInput').focus();
+  }
+}
+
+function handleLock() {
+  sessionStorage.removeItem('tracker_unlocked');
+  document.getElementById('loginView').style.display = 'flex';
+  document.getElementById('appView').style.display = 'none';
+  document.getElementById('passwordInput').value = '';
+  setTimeout(() => document.getElementById('passwordInput').focus(), 100);
+}
+
+function showApp() {
+  document.getElementById('loginView').style.display = 'none';
+  document.getElementById('appView').style.display = 'block';
+  loadData(); rebuildDates(); renderTable();
+}
+
+if (sessionStorage.getItem('tracker_unlocked') === '1') { showApp(); }
+else { document.getElementById('passwordInput').focus(); }
+
+// ═══════════════════════════════════════
+// FIREBASE REALTIME DATABASE
+// ═══════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyAqSHQ7z3KJxysgxpSLs58rbRihi6N_aH4",
+  authDomain: "attendance-tracker-c4c8e.firebaseapp.com",
+  databaseURL: "https://attendance-tracker-c4c8e-default-rtdb.firebaseio.com",
+  projectId: "attendance-tracker-c4c8e",
+  storageBucket: "attendance-tracker-c4c8e.firebasestorage.app",
+  messagingSenderId: "250155303602",
+  appId: "1:250155303602:web:6025f13c4ad04c23a6bfab"
+};
+firebase.initializeApp(firebaseConfig);
+const dataRef = firebase.database().ref('attendance');
+
+let attendanceData = {};
+let allDates = [];
+let editingPerson = null;
+let editingDate = null;
+let pendingImport = null;
+let firebaseConnected = false;
+
+function loadData() {
+  // Start listening to Firebase for realtime sync
+  dataRef.on('value', snap => {
+    firebaseConnected = true;
+    attendanceData = snap.val() || {};
+    // Also cache locally as backup
+    localStorage.setItem('bt_attendance', JSON.stringify(attendanceData));
+    rebuildDates();
+    renderTable();
+  }, err => {
+    console.warn('Firebase read error, falling back to localStorage:', err.message);
+    firebaseConnected = false;
+    try { attendanceData = JSON.parse(localStorage.getItem('bt_attendance') || '{}'); } catch(e) { attendanceData = {}; }
+    rebuildDates();
+    renderTable();
+  });
+}
+
+function saveData() {
+  // Save to Firebase (syncs to all devices)
+  dataRef.set(attendanceData).catch(err => {
+    console.error('Firebase save failed:', err.message);
+    toast('Save failed: ' + err.message, 'error');
+  });
+  // Also cache locally
+  localStorage.setItem('bt_attendance', JSON.stringify(attendanceData));
+}
+
+// ═══════════════════════════════════════
+// IMPORT
+// ═══════════════════════════════════════
+function openImport() {
+  document.getElementById('importModal').classList.add('active');
+  pendingImport = null;
+  document.getElementById('importPreview').style.display = 'none';
+  document.getElementById('confirmImportBtn').style.display = 'none';
+}
+function closeImport() { document.getElementById('importModal').classList.remove('active'); pendingImport = null; }
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); if (e.dataTransfer.files.length) processFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', e => { if (e.target.files.length) processFile(e.target.files[0]); fileInput.value = ''; });
+
+function processFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      if (!rows.length) { toast('File appears empty', 'error'); return; }
+      console.log('=== IMPORT DEBUG ===');
+      console.log('Columns:', Object.keys(rows[0]));
+      console.log('Sample rows:', rows.slice(0, 3));
+      const cols = Object.keys(rows[0]);
+      const nameCol = cols.find(c => /^name$/i.test(c.trim())) || cols.find(c => /name/i.test(c));
+      const dateCol = cols.find(c => /^date$/i.test(c.trim())) || cols.find(c => /date/i.test(c));
+      const typeCol = cols.find(c => /^type$/i.test(c.trim())) || cols.find(c => /type/i.test(c));
+      if (!nameCol || !dateCol || !typeCol) {
+        const fnCol = cols.find(c => /first.?name/i.test(c));
+        const lnCol = cols.find(c => /last.?name/i.test(c));
+        if (fnCol && lnCol) { parseGrid(rows, fnCol, lnCol, cols); return; }
+        toast('Could not detect Name/Date/Type columns. Check console.', 'error'); return;
+      }
+      parseIncidentLog(rows, nameCol, dateCol, typeCol);
+    } catch(err) { console.error(err); toast('Error: ' + err.message, 'error'); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseIncidentLog(rows, nameCol, dateCol, typeCol) {
+  const parsed = {};
+  rows.forEach(row => {
+    const name = (row[nameCol]||'').toString().trim();
+    const rawDate = row[dateCol];
+    const type = (row[typeCol]||'').toString().trim().toLowerCase();
+    if (!name || !rawDate) return;
+    let ds = '';
+    if (typeof rawDate === 'number') { const d = XLSX.SSF.parse_date_code(rawDate); ds = `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`; }
+    else { const d = new Date(rawDate); ds = !isNaN(d) ? d.toISOString().split('T')[0] : rawDate.toString(); }
+    const status = mapType(type, row);
+    if (!status) return;
+    const sk = name.replace(/[^a-zA-Z0-9_, -]/g, '_');
+    if (!parsed[sk]) parsed[sk] = { displayName: name, dates: {} };
+    parsed[sk].dates[ds] = status;
+  });
+  showPreview(parsed);
+}
+
+function mapType(type, row) {
+  if (/no.?show/i.test(type)) return 'NC/NS';
+  if (/early.?out|left.?early/i.test(type)) return 'Early Out';
+  if (/late/i.test(type) && /clock.?in/i.test(type)) {
+    const lv = row['Late']||row['late']||row['Late/Early']||'';
+    const m = parseMins(lv.toString());
+    if (m !== null) { if (m < 8) return null; if (m <= 30) return 'Late 0.5'; return 'Late 1.0'; }
+    return 'Late 0.5';
+  }
+  if (/late.?clock.?out/i.test(type)) return null;
+  if (/early.?clock.?in/i.test(type)) return null;
+  if (/late/i.test(type)) return 'Late 0.5';
+  return null;
+}
+
+function parseMins(s) {
+  if (!s) return null;
+  const m = s.match(/(\d+):(\d+)/);
+  if (m) return (parseInt(m[1])||0)*60+(parseInt(m[2])||0);
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+function parseGrid(rows, fnCol, lnCol, cols) {
+  const parsed = {};
+  const dc = cols.filter(c => c !== fnCol && c !== lnCol && !/annual|month|pts|point/i.test(c));
+  rows.forEach(row => {
+    const fn=(row[fnCol]||'').toString().trim(), ln=(row[lnCol]||'').toString().trim();
+    if (!fn&&!ln) return;
+    const name = ln ? `${ln}, ${fn}` : fn;
+    const sk = name.replace(/[^a-zA-Z0-9_, -]/g, '_');
+    if (!parsed[sk]) parsed[sk] = { displayName: name, dates: {} };
+    dc.forEach(d => { const v=(row[d]||'').toString().trim(); if (v) parsed[sk].dates[d]=v; });
+  });
+  showPreview(parsed);
+}
+
+function showPreview(parsed) {
+  pendingImport = parsed;
+  const names = Object.keys(parsed);
+  let ti = 0; names.forEach(n => ti += Object.keys(parsed[n].dates).length);
+  const p = document.getElementById('importPreview');
+  p.innerHTML = `<p style="margin-bottom:8px"><strong>${names.length}</strong> budtenders, <strong>${ti}</strong> incidents</p>
+    <table><thead><tr><th>Name</th><th>#</th></tr></thead><tbody>
+    ${names.slice(0,15).map(n => `<tr><td>${parsed[n].displayName||n}</td><td>${Object.keys(parsed[n].dates).length}</td></tr>`).join('')}
+    ${names.length>15?`<tr><td colspan="2" style="color:var(--text-muted)">...+${names.length-15} more</td></tr>`:''}
+    </tbody></table>`;
+  p.style.display = 'block';
+  document.getElementById('confirmImportBtn').style.display = 'inline-flex';
+}
+
+function confirmImport() {
+  if (!pendingImport) return;
+  Object.entries(pendingImport).forEach(([k,v]) => {
+    if (!attendanceData[k]) attendanceData[k] = { displayName: v.displayName, dates: {} };
+    if (!attendanceData[k].dates) attendanceData[k].dates = {};
+    Object.assign(attendanceData[k].dates, v.dates);
+  });
+  saveData(); rebuildDates(); renderTable(); closeImport();
+  toast(`Imported ${Object.keys(pendingImport).length} budtenders`, 'success');
+}
+
+// ═══════════════════════════════════════
+// TABLE
+// ═══════════════════════════════════════
+function rebuildDates() {
+  const s = new Set();
+  Object.values(attendanceData).forEach(p => { if (p.dates) Object.keys(p.dates).forEach(d => s.add(d)); });
+  allDates = Array.from(s).sort();
+}
+
+function renderTable() {
+  const q = (document.getElementById('searchBox').value||'').toLowerCase();
+  const people = Object.entries(attendanceData).filter(([k,v])=>(v.displayName||k).toLowerCase().includes(q)).sort((a,b)=>(a[1].displayName||a[0]).localeCompare(b[1].displayName||b[0]));
+  document.getElementById('budtenderCount').textContent = `${people.length} budtender${people.length!==1?'s':''}`;
+  if (!people.length && !Object.keys(attendanceData).length) {
+    document.getElementById('emptyState').style.display = 'block';
+    document.getElementById('mainTable').style.display = 'none'; return;
+  }
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('mainTable').style.display = '';
+  document.getElementById('tableHead').innerHTML = `<tr><th>First Name</th><th>Last Name</th><th>Annual Pts</th><th>Month Pts</th>${allDates.map(d=>`<th class="date-col">${fmtDate(d)}</th>`).join('')}</tr>`;
+  const now = new Date();
+  document.getElementById('tableBody').innerHTML = people.map(([key,person])=>{
+    const name=person.displayName||key;
+    const parts=name.includes(',')?name.split(',').map(s=>s.trim()):['',name];
+    const ln=parts[0],fn=parts.length>1?parts[1]:parts[0];
+    const dates=person.dates||{};
+    let ap=0,mp=0;
+    Object.entries(dates).forEach(([d,s])=>{const p=pts(s);ap+=p;try{const dd=new Date(d);if(dd.getMonth()===now.getMonth()&&dd.getFullYear()===now.getFullYear())mp+=p;}catch(e){}});
+    return `<tr><td>${fn}</td><td>${ln}</td><td>${ap>0?ap.toFixed(1):'-'}</td><td>${mp>0?mp.toFixed(1):'-'}</td>${allDates.map(d=>{const v=dates[d]||'';return`<td class="date-cell" onclick="openEdit('${key.replace(/'/g,"\\'")}','${d}')">${v?badge(v):''}</td>`;}).join('')}</tr>`;
+  }).join('');
+}
+
+function pts(s){if(!s)return 0;const l=s.toLowerCase();if(l==='nc/ns'||l==='late 1.0')return 1;if(l==='late 0.5'||l==='early out')return 0.5;return 0;}
+function badge(v){return`<span class="badge ${bc(v)}">${v}</span>`;}
+function bc(v){const l=v.toLowerCase();if(l==='nc/ns')return'nc-ns';if(l==='excused')return'excused';if(l==='exc late'||l==='excused lateness')return'exc-late';if(l==='early out')return'early-out';if(l==='late 0.5')return'late-half';if(l==='late 1.0')return'late-full';if(l==='1st')return'first';if(l==='2nd')return'second';if(l==='final')return'final';if(l==='terminated')return'terminated';return'';}
+function fmtDate(d){try{return new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});}catch(e){return d;}}
+
+// ═══════════════════════════════════════
+// EDIT
+// ═══════════════════════════════════════
+function openEdit(pk,dt){editingPerson=pk;editingDate=dt;const p=attendanceData[pk];document.getElementById('editTitle').textContent=p?(p.displayName||pk):pk;document.getElementById('editSubtitle').textContent=fmtDate(dt);document.getElementById('editModal').classList.add('active');}
+function closeEdit(){document.getElementById('editModal').classList.remove('active');editingPerson=editingDate=null;}
+function setCell(val){if(!editingPerson||!editingDate)return;if(!attendanceData[editingPerson])attendanceData[editingPerson]={displayName:editingPerson,dates:{}};if(!attendanceData[editingPerson].dates)attendanceData[editingPerson].dates={};if(val)attendanceData[editingPerson].dates[editingDate]=val;else delete attendanceData[editingPerson].dates[editingDate];saveData();rebuildDates();renderTable();closeEdit();}
+
+// ═══════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════
+function exportCSV(){
+  if(!Object.keys(attendanceData).length){toast('No data','error');return;}
+  rebuildDates();const now=new Date();
+  let csv='First Name,Last Name,Annual Pts,Month Pts,'+allDates.join(',')+'\n';
+  Object.entries(attendanceData).sort((a,b)=>(a[1].displayName||a[0]).localeCompare(b[1].displayName||b[0])).forEach(([k,p])=>{
+    const name=p.displayName||k;const parts=name.includes(',')?name.split(',').map(s=>s.trim()):['',name];
+    const ln=parts[0],fn=parts[1]||parts[0];let ap=0,mp=0;const dates=p.dates||{};
+    Object.entries(dates).forEach(([d,s])=>{const pt=pts(s);ap+=pt;try{const dd=new Date(d);if(dd.getMonth()===now.getMonth()&&dd.getFullYear()===now.getFullYear())mp+=pt;}catch(e){}});
+    csv+=`"${fn}","${ln}",${ap.toFixed(1)},${mp.toFixed(1)},${allDates.map(d=>dates[d]||'').join(',')}\n`;
+  });
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`attendance_${new Date().toISOString().split('T')[0]}.csv`;a.click();
+  toast('CSV exported','success');
+}
+
+function confirmClear(){if(!confirm('Clear ALL attendance data? Cannot be undone.'))return;if(!confirm('Are you sure?'))return;attendanceData={};saveData();rebuildDates();renderTable();toast('All data cleared','success');}
+function toast(msg,type){const t=document.getElementById('toast');t.textContent=msg;t.className='toast '+(type||'')+' show';setTimeout(()=>t.classList.remove('show'),3000);}
+</script>
+</body>
+</html>
